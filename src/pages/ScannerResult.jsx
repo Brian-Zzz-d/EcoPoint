@@ -88,7 +88,13 @@ export default function ScannerResult() {
         </header>
 
         <div className="wf-card">
-          <span className="waste-card-icon" aria-hidden="true">♻</span>
+          <img
+            src={item.image}
+            alt={`Contenedor ${item.bin} para ${item.name}`}
+            width="52"
+            height="52"
+            style={{ borderRadius: '12px', flexShrink: 0 }}
+          />
           <div>
             <h3 style={{ fontSize: '16px', margin: 0 }}>{item.name}</h3>
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '2px 0 0' }}>{item.category}</p>
