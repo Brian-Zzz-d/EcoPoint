@@ -6,22 +6,40 @@ import { getScansByUser } from '../services/escaneoService';
 import { getInscripcionesUsuario } from '../services/eventosService';
 
 const ROW = {
-  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-  padding: '14px 0', borderBottom: '1px solid var(--border-color)',
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  width: '100%',
+  padding: '14px 0',
+  borderTop: 'none',
+  borderLeft: 'none',
+  borderRight: 'none',
+  borderBottom: '1px solid var(--border-color)',
+  background: 'none',
+  color: 'var(--text-color)',
+  font: 'inherit',
+  textAlign: 'left',
+  cursor: 'pointer',
 };
 
 export default function Profile({ darkMode, toggleDarkMode }) {
   const navigate = useNavigate();
   const userId = getUserId();
-  const [notifications, setNotifications] = useState(true);
-  const [largeText, setLargeText] = useState(false);
+
+  // Preferencias persistentes en localStorage
+  const [notifications, setNotifications] = useState(
+    () => localStorage.getItem('ecopoint_notifications') !== 'false'
+  );
+  const [largeText, setLargeText] = useState(
+    () => localStorage.getItem('ecopoint_large_text') === 'true'
+  );
+
   const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ nombre: '', cp: '' });
   const [message, setMessage] = useState(null);
 
-  // Carga el perfil, los eventos y los escaneos del usuario
   useEffect(() => {
     if (!userId) return;
     let ignore = false;
@@ -40,7 +58,6 @@ export default function Profile({ darkMode, toggleDarkMode }) {
     return () => { ignore = true; };
   }, [userId, reloadKey]);
 
-  // Sin sesión: aviso con enlace al login
   if (!userId) {
     return (
       <div className="mobile-view">
@@ -58,10 +75,19 @@ export default function Profile({ darkMode, toggleDarkMode }) {
   const loading = data?.key !== reloadKey;
   const profile = data?.profile ?? getUser();
 
+  const handleToggleNotifications = () => {
+    const next = !notifications;
+    setNotifications(next);
+    localStorage.setItem('ecopoint_notifications', String(next));
+    setMessage({ type: 'ok', text: `Notificaciones ${next ? 'activadas' : 'desactivadas'}.` });
+  };
+
   const handleToggleTextSize = () => {
     const next = !largeText;
     setLargeText(next);
+    localStorage.setItem('ecopoint_large_text', String(next));
     document.body.style.fontSize = next ? '18px' : '16px';
+    setMessage({ type: 'ok', text: `Tamaño de texto ${next ? 'grande' : 'normal'} guardado.` });
   };
 
   const startEdit = () => {
@@ -165,26 +191,26 @@ export default function Profile({ darkMode, toggleDarkMode }) {
           <button className="wf-btn-white" onClick={startEdit}>Editar perfil</button>
         )}
 
-        {/* Lista de ajustes */}
+        {/* Lista de ajustes persistentes */}
         <div
           style={{
             backgroundColor: 'var(--surface-color)', border: '1px solid var(--border-color)',
             borderRadius: '14px', padding: '0 14px', fontSize: '15px',
           }}
         >
-          <button type="button" className="row-button" style={ROW} onClick={() => navigate('/events')}>
+          <button type="button" style={ROW} onClick={() => navigate('/events')}>
             <span>Mis eventos</span><span aria-hidden="true">&gt;</span>
           </button>
 
-          <label style={{ ...ROW, cursor: 'pointer' }}>
+          <label style={ROW}>
             <span>Notificaciones</span>
             <input
-              type="checkbox" checked={notifications} onChange={() => setNotifications(!notifications)}
+              type="checkbox" checked={notifications} onChange={handleToggleNotifications}
               style={{ accentColor: 'var(--primary-color)', width: '18px', height: '18px' }}
             />
           </label>
 
-          <label style={{ ...ROW, cursor: 'pointer' }}>
+          <label style={ROW}>
             <span>Modo oscuro</span>
             <input
               type="checkbox" checked={darkMode} onChange={toggleDarkMode}
@@ -192,19 +218,18 @@ export default function Profile({ darkMode, toggleDarkMode }) {
             />
           </label>
 
-          <button type="button" className="row-button" style={ROW} onClick={handleToggleTextSize}>
+          <button type="button" style={ROW} onClick={handleToggleTextSize}>
             <span>Tamaño de texto</span>
             <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--primary-color)' }}>
               {largeText ? 'Grande' : 'Normal'} &gt;
             </span>
           </button>
 
-          <button type="button" className="row-button" style={{ ...ROW, borderBottom: 'none' }} onClick={() => navigate('/help')}>
+          <button type="button" style={{ ...ROW, borderBottom: 'none' }} onClick={() => navigate('/help')}>
             <span>Ayuda</span><span aria-hidden="true">&gt;</span>
           </button>
         </div>
 
-        {/* Cerrar sesión: borra token y usuario */}
         <button className="wf-btn-white" style={{ marginTop: '20px' }} onClick={handleLogout}>
           Cerrar sesión
         </button>

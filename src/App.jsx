@@ -62,7 +62,7 @@ function AppContent({ darkMode, toggleDarkMode }) {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <svg width="20" height="24" viewBox="0 0 42 50" fill="none">
+          <svg width="20" height="24" viewBox="0 0 42 50" fill="none" aria-hidden="true">
             <path
               d="M21 0C9.4 0 0 9.4 0 21C0 34.5 21 50 21 50C21 50 42 34.5 42 21C42 9.4 32.6 0 21 0Z"
               fill="var(--primary-color)"
@@ -131,15 +131,22 @@ function AppContent({ darkMode, toggleDarkMode }) {
 }
 
 export default function App() {
-  const [darkMode, setDarkMode] = useState(false);
+  // Persistencia de modo oscuro y tamaño de fuente al arrancar la aplicación
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('ecopoint_dark_mode') === 'true');
 
   useEffect(() => {
+    localStorage.setItem('ecopoint_dark_mode', String(darkMode));
     if (darkMode) {
       document.body.classList.add('dark-mode');
     } else {
       document.body.classList.remove('dark-mode');
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    const isLarge = localStorage.getItem('ecopoint_large_text') === 'true';
+    document.body.style.fontSize = isLarge ? '18px' : '16px';
+  }, []);
 
   const toggleDarkMode = () => setDarkMode((prev) => !prev);
 
