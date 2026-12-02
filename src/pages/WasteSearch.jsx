@@ -1,11 +1,17 @@
+// ============================================================================
+// 1. IMPORTACIONES
+// ============================================================================
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import BottomNav from '../components/BottomNav';
 import WasteCard from '../components/WasteCard';
+// 'searchWaste' hace la petición HTTP al Backend y 'validateQuery' valida el texto antes de buscar
 import { MAX_QUERY_LENGTH, WASTE_CATEGORIES, searchWaste, validateQuery } from '../services/wasteService';
 
+// Estado inicial: sin texto buscado y con todas las categorías activas
 const DEFAULT_FILTERS = { query: '', category: 'Todos' };
 
+// Traduce errores técnicos de red/HTTP en mensajes claros para el usuario
 function getErrorMessage(err) {
   if (err.status === 0) return 'No hay conexión con el servidor. Comprueba tu conexión e inténtalo de nuevo.';
   if (err.status === 401) return 'Necesitas iniciar sesión para hacer esta búsqueda.';
@@ -14,52 +20,88 @@ function getErrorMessage(err) {
 
 export default function WasteSearch() {
   const navigate = useNavigate();
+
+  // ==========================================================================
+  // 2. SEPARACIÓN DE ESTADOS ('draft' vs 'filters')
+  // ==========================================================================
+   // 'draft' (Borrador): guarda lo que tecleas en el input en tiempo real sin lanzar peticiones
   const [draft, setDraft] = useState('');
+
+  // 'fieldError': guarda el texto de error si 'draft' falla la validación al pulsar Buscar
   const [fieldError, setFieldError] = useState('');
+
+  // 'filters' (Filtros Oficiales): es el disparador real de la búsqueda en el Backend
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
+
+  // 'response': almacena los resultados devueltos por el Backend tras buscar con 'filters'
   const [response, setResponse] = useState(null);
 
-  // Pide los datos al backend cada vez que cambian los filtros aplicados
+  // ==========================================================================
+  // 3. MOTOR DE BÚSQUEDA REAL (useEffect + searchWaste)
+  // ==========================================================================
+  // React vigila [filters]. En cuanto 'filters' cambia (al pulsar Buscar o elegir categoría),
+  // este bloque se ejecuta automáticamente y llama al Backend.
   useEffect(() => {
     let ignore = false;
+
     searchWaste(filters)
-      .then((items) => { if (!ignore) setResponse({ filters, items, error: null }); })
-      .catch((error) => { if (!ignore) setResponse({ filters, items: [], error }); });
+      .then((items) => {
+        if (!ignore) setResponse({ filters, items, error: null });
+      })
+      .catch((error) => {
+        if (!ignore) setResponse({ filters, items: [], error });
+      });
+
     return () => { ignore = true; };
   }, [filters]);
 
+  // Variables derivadas para mostrar "Buscando...", los resultados o los errores
   const loading = response?.filters !== filters;
   const error = loading ? null : response.error;
   const items = loading ? [] : response.items;
   const hasActiveFilters = Boolean(filters.query) || filters.category !== 'Todos';
 
+  // ==========================================================================
+  // 4. PUENTE DEL BOTÓN "BUSCAR" (handleSubmit)
+  // ==========================================================================
+  // Valida el borrador ('draft') y lo pasa al estado oficial ('filters') para despertar al useEffect
   const handleSubmit = (e) => {
     e.preventDefault();
+
     const message = validateQuery(draft);
     setFieldError(message);
+
     if (message) return;
+
     setFilters((prev) => ({ ...prev, query: draft.trim() }));
   };
 
+  // Al pulsar una categoría, actualiza 'filters.category' directamente
   const selectCategory = (category) => setFilters((prev) => ({ ...prev, category }));
 
+  // Borra solo el texto del borrador y del filtro oficial manteniendo la categoría seleccionada
   const removeQuery = () => {
     setDraft('');
     setFieldError('');
     setFilters((prev) => (prev.query ? { ...prev, query: '' } : prev));
   };
 
+  // Limpia todo y vuelve al estado inicial
   const clearAll = () => {
     setDraft('');
     setFieldError('');
     setFilters(DEFAULT_FILTERS);
   };
 
+  // Fuerza al useEffect a repetir la petición si falló
   const retry = () => setFilters((prev) => ({ ...prev }));
 
-  // Abre el resultado con el residuo elegido
+  // Navega a la pantalla de resultado pasando el residuo elegido
   const openItem = (item) => navigate('/scan-result', { state: { item } });
 
+  // ==========================================================================
+  // 5. INTERFAZ VISUAL (JSX)
+  // ==========================================================================
   return (
     <div className="mobile-view">
       <div className="mobile-body">
@@ -70,6 +112,7 @@ export default function WasteSearch() {
           <h1>¿Dónde lo tiro?</h1>
         </header>
 
+        {/* Formulario que conecta el botón submit con 'handleSubmit' */}
         <form onSubmit={handleSubmit} noValidate>
           <div className="wf-search">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" aria-hidden="true">
@@ -97,12 +140,15 @@ export default function WasteSearch() {
               </button>
             )}
           </div>
+
           {fieldError && (
             <p id="query-error" role="alert" className="field-error">⚠️ {fieldError}</p>
           )}
+
           <button type="submit" className="wf-btn-green">Buscar</button>
         </form>
 
+        {/* Botones de filtro por categoría */}
         <div className="chips-row">
           {WASTE_CATEGORIES.map((cat) => (
             <button
@@ -117,6 +163,7 @@ export default function WasteSearch() {
           ))}
         </div>
 
+        {/* Etiquetas de filtros activos */}
         {hasActiveFilters && (
           <div className="active-filters">
             <span className="active-filters-label">Filtros activos:</span>
@@ -144,12 +191,13 @@ export default function WasteSearch() {
           </div>
         )}
 
-        {/* Zona viva: los lectores de pantalla anuncian el estado y el número de resultados */}
+        {/* Contador de resultados y estado de carga */}
         <p role="status" className="search-status">
           {loading && 'Buscando...'}
           {!loading && !error && `${items.length} ${items.length === 1 ? 'resultado' : 'resultados'}`}
         </p>
 
+        {/* Mensaje de error de red o sesión */}
         {error && (
           <div role="alert" className="feedback-banner">
             <p style={{ margin: '0 0 10px' }}>⚠️ {getErrorMessage(error)}</p>
@@ -160,6 +208,7 @@ export default function WasteSearch() {
           </div>
         )}
 
+        {/* Estado sin resultados */}
         {!loading && !error && items.length === 0 && (
           <div className="empty-state">
             <p>No hemos encontrado resultados con estos filtros.</p>
@@ -173,6 +222,7 @@ export default function WasteSearch() {
           </div>
         )}
 
+        {/* Tarjetas con los resultados devueltos por searchWaste */}
         {items.map((item) => (
           <WasteCard key={item.id} item={item} onSelect={openItem} />
         ))}

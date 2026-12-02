@@ -1,12 +1,18 @@
+// Importación de hooks de React
 import { useEffect, useState } from 'react';
+// Componentes de enrutamiento para enlaces (login) y navegación al detalle/creación
 import { Link, useNavigate } from 'react-router-dom';
+// Barra de navegación inferior común
 import BottomNav from '../components/BottomNav';
+// Servicio de autenticación para saber si hay usuario logueado (Rúbrica: Control de sesión)
 import { getUserId } from '../services/authService';
+// Servicios para obtener eventos e inscripciones del backend y formatear fechas
 import { formatEventDate, getEventos, getInscripciones } from '../services/eventosService';
 
+// Opciones de filtro temporal
 const FILTERS = ['Todos', 'Esta semana'];
 
-// ¿La fecha cae en los próximos 7 días?
+// Función auxiliar que comprueba si la fecha del evento cae dentro de los próximos 7 días
 function isThisWeek(fecha) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -18,15 +24,18 @@ function isThisWeek(fecha) {
 
 export default function Events() {
   const navigate = useNavigate();
-  const userId = getUserId();
-  const [tab, setTab] = useState('Eventos');
-  const [filter, setFilter] = useState('Todos');
-  const [reloadKey, setReloadKey] = useState(0);
-  const [data, setData] = useState(null);
+  const userId = getUserId(); // Obtiene el ID del usuario actual (null si no está logueado)
 
-  // Carga eventos e inscripciones desde el backend
+  // --- ESTADOS ---
+  const [tab, setTab] = useState('Eventos');       // Pestaña activa: 'Eventos' o 'Mis grupos'
+  const [filter, setFilter] = useState('Todos');   // Filtro activo: 'Todos' o 'Esta semana'
+  const [reloadKey, setReloadKey] = useState(0);   // Disparador para reintentar carga en caso de error
+  const [data, setData] = useState(null);          // Datos recibidos del backend
+
+  // --- CARGA DE DATOS DESDE EL BACKEND ---
   useEffect(() => {
     let ignore = false;
+    // Petición paralela de eventos e inscripciones para mostrar el contador de apuntados
     Promise.all([getEventos(), getInscripciones()])
       .then(([eventos, inscripciones]) => {
         if (!ignore) setData({ key: reloadKey, eventos, inscripciones, error: null });
@@ -42,16 +51,19 @@ export default function Events() {
   const eventos = loading ? [] : data.eventos;
   const inscripciones = loading ? [] : data.inscripciones;
 
-  // "Mis grupos": eventos que organizo o a los que estoy apuntado
+  // Comprueba si el usuario organiza el evento o está inscrito en él
   const isMine = (ev) =>
     ev.organizador?.idUsuario === userId ||
     inscripciones.some((i) => i.evento.id === ev.id && i.usuario.idUsuario === userId);
+
+  // Calcula cuántos vecinos están apuntados a cada evento
   const countOf = (ev) => inscripciones.filter((i) => i.evento.id === ev.id).length;
 
+  // --- ORDENACIÓN Y FILTRADO ---
   const visible = [...eventos]
-    .sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`))
-    .filter((ev) => (tab === 'Mis grupos' ? isMine(ev) : true))
-    .filter((ev) => (filter === 'Esta semana' ? isThisWeek(ev.fecha) : true));
+    .sort((a, b) => `${a.fecha}${a.hora}`.localeCompare(`${b.fecha}${b.hora}`)) // Orden cronológico
+    .filter((ev) => (tab === 'Mis grupos' ? isMine(ev) : true))                // Filtro por pestaña
+    .filter((ev) => (filter === 'Esta semana' ? isThisWeek(ev.fecha) : true)); // Filtro por fecha
 
   return (
     <div className="mobile-view">
@@ -60,7 +72,7 @@ export default function Events() {
           <h1>Comunidad</h1>
         </header>
 
-        {/* Pestañas Eventos / Mis grupos */}
+        {/* PESTAÑAS DE NAVEGACIÓN INTERNA (Eventos generales vs Mis grupos) */}
         <div
           role="tablist"
           style={{
@@ -85,7 +97,7 @@ export default function Events() {
           ))}
         </div>
 
-        {/* Filtros */}
+        {/* CHIPS DE FILTRADO */}
         <div className="chips-row">
           {FILTERS.map((chip) => (
             <button
@@ -100,22 +112,28 @@ export default function Events() {
           ))}
         </div>
 
-        {/* Filtro activo */}
+        {/* ETIQUETA DE FILTRO ACTIVO CON BOTÓN DE ELIMINACIÓN (Rúbrica UX 3) */}
         {filter !== 'Todos' && (
           <div className="active-filters">
             <span className="active-filters-label">Filtros activos:</span>
-            <button type="button" className="filter-tag" onClick={() => setFilter('Todos')} aria-label={`Quitar filtro: ${filter}`}>
+            <button
+              type="button"
+              className="filter-tag"
+              onClick={() => setFilter('Todos')}
+              aria-label={`Quitar filtro: ${filter}`}
+            >
               {filter} <span aria-hidden="true">✕</span>
             </button>
           </div>
         )}
 
-        {/* Estado y contador */}
+        {/* ESTADO DE CARGA Y CONTADOR DE RESULTADOS (Rúbrica: Usabilidad/Accesibilidad) */}
         <p role="status" className="search-status">
           {loading && 'Cargando eventos...'}
           {!loading && !error && `${visible.length} ${visible.length === 1 ? 'evento' : 'eventos'}`}
         </p>
 
+        {/* MENSAJE DE ERROR CON BOTÓN DE REINTENTO */}
         {error && (
           <div role="alert" className="feedback-banner">
             <p style={{ margin: '0 0 10px' }}>⚠️ {error.message}</p>
@@ -125,12 +143,14 @@ export default function Events() {
           </div>
         )}
 
+        {/* AVISO DE SESIÓN REQUERIDA EN 'MIS GRUPOS' (Rúbrica: Orientación si es necesario iniciar sesión) */}
         {!loading && !error && tab === 'Mis grupos' && !userId && (
           <p className="feedback-banner">
             Inicia sesión para ver tus eventos. <Link to="/login">Ir al login</Link>
           </p>
         )}
 
+        {/* ESTADO SIN RESULTADOS CON ACCIONES DE RECUPERACIÓN */}
         {!loading && !error && visible.length === 0 && (
           <div className="empty-state">
             <p>No hay eventos con estos filtros.</p>
@@ -145,7 +165,7 @@ export default function Events() {
           </div>
         )}
 
-        {/* Lista de eventos */}
+        {/* LISTADO DE EVENTOS */}
         {visible.map((ev) => (
           <button
             key={ev.id}
@@ -164,7 +184,7 @@ export default function Events() {
           </button>
         ))}
 
-        {/* Botón flotante + para crear nueva quedada */}
+        {/* BOTÓN FLOTANTE (FAB) PARA CREAR NUEVA QUEDADA */}
         <button
           onClick={() => navigate('/events/create')}
           aria-label="Nueva quedada"

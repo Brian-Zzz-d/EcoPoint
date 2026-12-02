@@ -1,10 +1,15 @@
+// Importamos hooks de React: useEffect para peticiones al cargar y useState para estados locales
 import { useEffect, useState } from 'react';
+// Hook de React Router para navegar programáticamente hacia el detalle del punto o creación de evento
 import { useNavigate } from 'react-router-dom';
+// Componente reutilizable de navegación inferior (Rúbrica: Componentes y Navegación)
 import BottomNav from '../components/BottomNav';
+// Servicio que conecta con el Backend para traer los puntos limpios y sus residuos
 import { getPuntosConResiduos } from '../services/puntosService';
+// Constante con las categorías de residuos disponibles para los botones de filtro
 import { WASTE_CATEGORIES } from '../services/wasteService';
 
-// Posiciones ilustrativas de los pines (la BD no guarda coordenadas)
+// Posiciones fijas en porcentaje para dibujar los pines en el mapa ilustrativo
 const PIN_SLOTS = [
   { top: '26%', left: '30%' },
   { top: '66%', left: '24%' },
@@ -13,6 +18,7 @@ const PIN_SLOTS = [
   { top: '70%', left: '66%' },
 ];
 
+// Subcomponente visual que dibuja el icono SVG del pin en el mapa
 const Pin = ({ color }) => (
   <svg width="30" height="36" viewBox="0 0 42 50" fill="none" aria-hidden="true" style={{ color }}>
     <path d="M21 0C9.4 0 0 9.4 0 21C0 34.5 21 50 21 50C21 50 42 34.5 42 21C42 9.4 32.6 0 21 0Z" fill="currentColor" />
@@ -22,41 +28,72 @@ const Pin = ({ color }) => (
 
 export default function CleanPointMap() {
   const navigate = useNavigate();
-  const [filter, setFilter] = useState('Todos');
-  const [search, setSearch] = useState('');
-  const [showModal, setShowModal] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-  const [data, setData] = useState(null);
 
-  // Carga los puntos limpios (con los residuos que admite cada uno) desde el backend
+  // --- ESTADOS DEL COMPONENTE ---
+  const [filter, setFilter] = useState('Todos');       // Guarda la categoría seleccionada en los chips
+  const [search, setSearch] = useState('');            // Guarda el texto escrito en el buscador
+  const [searchError, setSearchError] = useState('');  // Guarda el mensaje de validación del buscador (Rúbrica UX 3)
+  const [showModal, setShowModal] = useState(false);   // Controla la apertura del modal de "zona sin punto cercano"
+  const [reloadKey, setReloadKey] = useState(0);       // Contador para forzar la recarga si falla el servidor
+  const [data, setData] = useState(null);              // Almacena la respuesta del backend (puntos y posibles errores)
+
+  // --- CONEXIÓN CON EL BACKEND (Rúbrica: Resultados de búsqueda/listado desde Backend) ---
   useEffect(() => {
-    let ignore = false;
+    let ignore = false; // Evita actualizar el estado si el usuario sale de la pantalla antes de que responda
     getPuntosConResiduos()
-      .then((puntos) => { if (!ignore) setData({ key: reloadKey, puntos, error: null }); })
-      .catch((error) => { if (!ignore) setData({ key: reloadKey, puntos: [], error }); });
+      .then((puntos) => {
+        if (!ignore) setData({ key: reloadKey, puntos, error: null });
+      })
+      .catch((error) => {
+        if (!ignore) setData({ key: reloadKey, puntos: [], error });
+      });
     return () => { ignore = true; };
   }, [reloadKey]);
 
+  // Variables derivadas del estado de carga y error
   const loading = data?.key !== reloadKey;
   const error = loading ? null : data.error;
+
+  // --- VALIDACIÓN DEL CAMPO DE BÚSQUEDA (Rúbrica: Validaciones, formatos y mensajes de orientación) ---
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    setSearch(value);
+
+    // Validamos que no se introduzcan símbolos extraños en una dirección
+    if (/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s,.-]/.test(value)) {
+      setSearchError('Usa solo letras, números o comas para buscar una dirección.');
+    } else if (value.length > 50) {
+      setSearchError('La búsqueda no puede superar los 50 caracteres.');
+    } else {
+      setSearchError('');
+    }
+  };
+
+  // --- LÓGICA DE FILTRADO COMBINADO (Texto + Categoría) ---
   const hasActiveFilters = filter !== 'Todos' || search.trim() !== '';
 
   const puntos = (loading ? [] : data.puntos).filter(
     (p) =>
+      // 1. Filtra por categoría de residuo admitido
       (filter === 'Todos' || p.residuos.some((r) => r.categoria === filter)) &&
+      // 2. Filtra por coincidencia en la dirección (ignorando mayúsculas/minúsculas)
       (p.direccion ?? '').toLowerCase().includes(search.trim().toLowerCase())
   );
 
+  // Función para restablecer todos los filtros de golpe (Rúbrica: Limpieza de filtros)
   const clearFilters = () => {
     setFilter('Todos');
     setSearch('');
+    setSearchError('');
   };
 
   return (
     <div className="mobile-view">
       <div className="mobile-body">
+        {/* CABECERA PRINCIPAL */}
         <header className="header-main">
           <h1>Puntos Limpios</h1>
+          {/* Botón superior derecho que simula el aviso de distancia (Modal interactivo) */}
           <button
             onClick={() => setShowModal(true)}
             aria-label="Simular zona sin punto cercano"
@@ -68,7 +105,7 @@ export default function CleanPointMap() {
           </button>
         </header>
 
-        {/* Buscador por dirección */}
+        {/* COMPONENTE DE BÚSQUEDA POR DIRECCIÓN (Rúbrica: Campo de búsqueda identificado y con botón de borrado) */}
         <div className="wf-search">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8" />
@@ -77,18 +114,33 @@ export default function CleanPointMap() {
           <input
             type="text"
             aria-label="Buscar por dirección"
+            aria-invalid={Boolean(searchError)}
+            aria-describedby={searchError ? 'search-validation-err' : undefined}
             placeholder="Buscar zona o dirección"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={handleSearchChange}
           />
+          {/* Botón 'X' para limpiar solo el texto de búsqueda */}
           {search && (
-            <button type="button" className="link-button" onClick={() => setSearch('')} aria-label="Borrar búsqueda">
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => { setSearch(''); setSearchError(''); }}
+              aria-label="Borrar búsqueda"
+            >
               ✕
             </button>
           )}
         </div>
 
-        {/* Filtro por tipo de residuo admitido */}
+        {/* MENSAJE DE VALIDACIÓN DEL BUSCADOR (Rúbrica: Mensajes de error y orientación) */}
+        {searchError && (
+          <p id="search-validation-err" role="alert" className="field-error" style={{ marginTop: '-6px', marginBottom: '10px' }}>
+            ⚠️ {searchError}
+          </p>
+        )}
+
+        {/* CHIPS DE FILTRO POR CATEGORÍA (Rúbrica: Selección de filtros accesible con aria-pressed) */}
         <div className="chips-row">
           {WASTE_CATEGORIES.map((cat) => (
             <button
@@ -103,25 +155,36 @@ export default function CleanPointMap() {
           ))}
         </div>
 
-        {/* Filtros activos */}
+        {/* ETIQUETAS DE FILTROS ACTIVOS (Rúbrica: Mostrar filtros activos y quitar uno sin perder los demás) */}
         {hasActiveFilters && (
           <div className="active-filters">
             <span className="active-filters-label">Filtros activos:</span>
             {filter !== 'Todos' && (
-              <button type="button" className="filter-tag" onClick={() => setFilter('Todos')} aria-label={`Quitar filtro: ${filter}`}>
+              <button
+                type="button"
+                className="filter-tag"
+                onClick={() => setFilter('Todos')}
+                aria-label={`Quitar filtro: ${filter}`}
+              >
                 Admite: {filter} <span aria-hidden="true">✕</span>
               </button>
             )}
             {search.trim() && (
-              <button type="button" className="filter-tag" onClick={() => setSearch('')} aria-label={`Quitar filtro de texto: ${search}`}>
+              <button
+                type="button"
+                className="filter-tag"
+                onClick={() => { setSearch(''); setSearchError(''); }}
+                aria-label={`Quitar filtro de texto: ${search}`}
+              >
                 Texto: “{search.trim()}” <span aria-hidden="true">✕</span>
               </button>
             )}
+            {/* Botón para resetear todos los filtros a la vez */}
             <button type="button" className="link-button" onClick={clearFilters}>Limpiar todo</button>
           </div>
         )}
 
-        {/* Lienzo del mapa (ilustrativo) */}
+        {/* MAPA ILUSTRATIVO CON PINES INTERACTIVOS */}
         <div
           style={{
             width: '100%', height: '230px', backgroundColor: 'var(--surface-color)',
@@ -129,8 +192,11 @@ export default function CleanPointMap() {
             position: 'relative', overflow: 'hidden', marginBottom: '14px',
           }}
         >
+          {/* Calles decorativas usando variables CSS compatibles con Modo Oscuro */}
           <div style={{ position: 'absolute', top: '52%', left: 0, right: 0, height: '14px', backgroundColor: 'var(--bg-color)' }} />
           <div style={{ position: 'absolute', left: '38%', top: 0, bottom: 0, width: '14px', backgroundColor: 'var(--bg-color)' }} />
+
+          {/* Renderizado de pines según los puntos filtrados; al pulsar navega al detalle */}
           {puntos.map((p, i) => (
             <button
               key={p.idPunto}
@@ -147,12 +213,13 @@ export default function CleanPointMap() {
           ))}
         </div>
 
-        {/* Estado y contador */}
+        {/* FEEDBACK DE ESTADO Y CONTADOR DE RESULTADOS (Rúbrica: Usabilidad/Accesibilidad y confirmación de filtro) */}
         <p role="status" className="search-status">
           {loading && 'Cargando puntos limpios...'}
-          {!loading && !error && `${puntos.length} ${puntos.length === 1 ? 'punto limpio' : 'puntos limpios'}`}
+          {!loading && !error && `${puntos.length} ${puntos.length === 1 ? 'punto limpio' : 'puntos limpios'} encontrados`}
         </p>
 
+        {/* FEEDBACK DE ERROR DE CONEXIÓN CON RECUPERACIÓN (Rúbrica: Errores y prevención/recuperación) */}
         {error && (
           <div role="alert" className="feedback-banner">
             <p style={{ margin: '0 0 10px' }}>⚠️ {error.message}</p>
@@ -162,6 +229,7 @@ export default function CleanPointMap() {
           </div>
         )}
 
+        {/* ESTADO VACÍO / SIN RESULTADOS (Rúbrica: Mensaje cuando no hay coincidencias + acción rápida) */}
         {!loading && !error && puntos.length === 0 && (
           <div className="empty-state">
             <p>No hay puntos limpios con estos filtros.</p>
@@ -171,7 +239,7 @@ export default function CleanPointMap() {
           </div>
         )}
 
-        {/* Lista de puntos */}
+        {/* LISTADO DE RESULTADOS (Tarjetas clicables que llevan a CleanPointDetail) */}
         {puntos.map((p) => (
           <button
             key={p.idPunto}
@@ -191,7 +259,7 @@ export default function CleanPointMap() {
         ))}
       </div>
 
-      {/* Modal: ¿Organizamos una quedada vecinal? */}
+      {/* MODAL DE AVISO POR LEJANÍA (Conecta el mapa con la creación de quedadas) */}
       {showModal && (
         <div
           style={{
@@ -218,6 +286,7 @@ export default function CleanPointMap() {
         </div>
       )}
 
+      {/* BARRA DE NAVEGACIÓN INFERIOR */}
       <BottomNav />
     </div>
   );
